@@ -1,0 +1,58 @@
+name: Read usage limits
+
+on:
+  schedule:
+    # Every 10 minutes. GitHub can start scheduled runs a few minutes late when it's busy.
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write # only used by the weekly keep-alive step below
+
+concurrency:
+  group: read-usage
+  cancel-in-progress: false
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      HAS_ANTIGRAVITY: ${{ secrets.ANTIGRAVITY_LOGIN != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci --no-audit --no-fund --loglevel=error
+
+      - name: Install the Antigravity CLI
+        if: env.HAS_ANTIGRAVITY == 'true'
+        # Output is thrown away on purpose: this log is public.
+        run: curl -fsSL https://antigravity.google/cli/install.sh | bash >/dev/null 2>&1 || echo "Antigravity CLI install failed"
+
+      - name: Read limits and update the gist
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}
+          ANTIGRAVITY_LOGIN: ${{ secrets.ANTIGRAVITY_LOGIN }}
+          GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
+          GIST_ID: ${{ secrets.GIST_ID }}
+          CLAUDE_ALLOW_PING: ${{ vars.CLAUDE_ALLOW_PING }}
+        run: node src/read-usage.mjs
+
+      # GitHub pauses scheduled workflows in public repos after 60 days without activity.
+      # Re-enabling this workflow once a week keeps it running.
+      - name: Weekly keep-alive
+        if: github.event_name == 'schedule' && github.event.schedule == '*/10 * * * *'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(date -u +%u%H)" = "700" ] && [ "$(date -u +%M)" -lt 10 ]; then
+            gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/usage.yml/enable" >/dev/null && echo "Kept alive"
+          fi

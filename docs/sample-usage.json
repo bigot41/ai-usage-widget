@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "checkedAt": "2026-12-15T09:40:00.000Z",
+  "providers": [
+    {
+      "id": "claude",
+      "name": "Claude",
+      "status": "ok",
+      "checkedAt": "2026-12-15T09:40:00.000Z",
+      "windows": [
+        { "label": "5-hour", "left": 62, "resetsAt": "2026-12-15T12:00:00.000Z" },
+        { "label": "Weekly", "left": 81, "resetsAt": "2026-12-19T06:00:00.000Z" }
+      ]
+    },
+    {
+      "id": "grok",
+      "name": "Grok Build",
+      "status": "ok",
+      "checkedAt": "2026-12-15T09:40:00.000Z",
+      "windows": [
+        { "label": "Monthly", "left": 44, "resetsAt": "2027-01-03T00:00:00.000Z" },
+        { "label": "Auto models", "left": 70, "resetsAt": "2027-01-03T00:00:00.000Z" },
+        { "label": "Other models", "left": 18, "resetsAt": "2027-01-03T00:00:00.000Z" }
+      ]
+    },
+    {
+      "id": "antigravity",
+      "name": "Antigravity",
+      "status": "stale",
+      "problem": "sign_in_expired",
+      "checkedAt": "2026-12-15T08:10:00.000Z",
+      "windows": [
+        { "label": "Gemini 5h", "left": 90, "resetsAt": "2026-12-15T11:30:00.000Z" },
+        { "label": "Gemini weekly", "left": 76, "resetsAt": "2026-12-20T00:00:00.000Z" },
+        { "label": "Claude and GPT 5h", "left": 100, "resetsAt": null }
+      ]
+    }
+  ]
+}
