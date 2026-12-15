@@ -285,12 +285,16 @@ async function readGrokBuild() {
   const plan = usage?.planUsage;
   if (!plan || typeof plan !== "object") throw new Fail("no_limits");
   const resetsAt = toIso(usage.billingCycleEnd);
+  const startsAt = toIso(usage.billingCycleStart);
+  // Name the plan's period from its real length, the way Grok Build sets it (weekly or monthly).
+  const days = startsAt && resetsAt ? Math.round((Date.parse(resetsAt) - Date.parse(startsAt)) / 86_400_000) : null;
+  const period = days === null ? "Plan" : days <= 8 ? "Weekly" : days >= 27 && days <= 32 ? "Monthly" : `${days}-day`;
   const windows = [
-    ["totalPercentUsed", "Monthly"],
+    ["totalPercentUsed", period],
     ["autoPercentUsed", "Auto models"],
     ["apiPercentUsed", "Other models"],
   ]
-    .map(([field, label]) => ({ label, left: leftFromUsedPercent(plan[field]), resetsAt }))
+    .map(([field, label]) => ({ label, left: leftFromUsedPercent(plan[field]), resetsAt, ...(startsAt ? { startsAt } : {}) }))
     .filter((w) => w.left !== null);
   if (!windows.length) throw new Fail("no_limits");
   return windows;
@@ -452,7 +456,7 @@ async function main() {
   const payload = { version: 1, checkedAt: now, providers: results };
 
   // The log only ever shows provider names and fixed status words.
-  for (const p of results) console.log(`${p.name}: ${p.status}${p.problem ? ` (${p.problem})` : ""}`);
+  for (const p of results) console.log(`${p.name}: ${p.status}${p.problem ? ` (${p.problem})` : ""}${p.id === "grok" && p.windows?.[0] ? ` [period: ${p.windows[0].label}]` : ""}`);
 
   if (DRY_RUN) {
     await writeFile("usage.json", JSON.stringify(payload, null, 2));
