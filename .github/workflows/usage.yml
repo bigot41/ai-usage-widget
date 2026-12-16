@@ -47,7 +47,6 @@ jobs:
           GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
           GIST_ID: ${{ secrets.GIST_ID }}
           CLAUDE_ALLOW_PING: ${{ vars.CLAUDE_ALLOW_PING }}
-          SHAPE_LOG: "1"
         run: node src/read-usage.mjs
 
       # GitHub pauses scheduled workflows in public repos after 60 days without activity.
