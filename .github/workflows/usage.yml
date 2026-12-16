@@ -8,7 +8,7 @@ on:
 
 permissions:
   contents: read
-  actions: write # only used by the weekly keep-alive step below
+  actions: write # used to queue the next run and by the weekly keep-alive step
 
 concurrency:
   group: read-usage
@@ -17,10 +17,13 @@ concurrency:
 jobs:
   read:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 15
     env:
       HAS_ANTIGRAVITY: ${{ secrets.ANTIGRAVITY_LOGIN != '' }}
     steps:
+      - name: Note the start time
+        run: echo "STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
@@ -55,4 +58,22 @@ jobs:
         run: |
           if [ "$(date -u +%u%H)" = "700" ] && [ "$(date -u +%M)" -lt 10 ]; then
             gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/usage.yml/enable" >/dev/null && echo "Kept alive"
+          fi
+
+      # GitHub often runs */10 schedules late or skips them on small repos.
+      # So each run waits until 10 minutes after it started, then queues the next one itself.
+      # The schedule above stays as a backup that restarts this chain if it ever breaks.
+      # Only one run waits in line at a time (see concurrency), so chains never pile up.
+      - name: Queue the next run
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          left=$(( STARTED_AT + 590 - $(date +%s) ))
+          if [ "$left" -gt 0 ]; then sleep "$left"; fi
+          busy=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/usage.yml/runs?status=queued&per_page=1" --jq '.total_count' || echo 0)
+          if [ "$busy" = "0" ]; then
+            gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/workflows/usage.yml/dispatches" -f ref="${GITHUB_REF_NAME}" >/dev/null && echo "Next run queued"
+          else
+            echo "A run is already waiting"
           fi
