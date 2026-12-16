@@ -364,6 +364,8 @@ async function readAntigravity() {
         .replace(/^(gemini|claude and gpt)\s+models$/i, "$1")
         .slice(0, 24);
       for (const bucket of group?.buckets ?? []) {
+        // Shape only (field names and fixed window words), never numbers or account details.
+        if (env.SHAPE_LOG) console.log(`agy shape: group=${family} window=${String(bucket?.window ?? "-").slice(0, 16)} name=${String(bucket?.name ?? "-").slice(0, 32)} keys=${Object.keys(bucket ?? {}).sort().join(",")}`);
         const left = leftFromFraction(bucket?.remaining_fraction);
         if (left === null) continue;
         const span = windowNames[bucket?.window] ?? String(bucket?.name ?? "quota").slice(0, 16);
