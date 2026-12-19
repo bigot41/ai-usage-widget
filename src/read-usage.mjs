@@ -11,7 +11,7 @@
 import { spawn } from "node:child_process";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 const env = process.env;
 const GIST_FILE = env.GIST_FILENAME?.trim() || "usage.json";
@@ -464,6 +464,12 @@ async function main() {
     await writeFile("usage.json", JSON.stringify(payload, null, 2));
     console.log("Dry run: wrote usage.json locally, gist not touched.");
     return;
+  }
+  const outFile = env.OUTPUT_FILE?.trim();
+  if (outFile) {
+    await mkdir(dirname(outFile), { recursive: true });
+    await writeFile(outFile, JSON.stringify(payload, null, 2));
+    console.log("Wrote JSON output.");
   }
   await writeGist(payload);
   console.log("Gist updated.");

@@ -9,6 +9,8 @@ on:
 permissions:
   contents: read
   actions: write # used to queue the next run and by the weekly keep-alive step
+  pages: write # used to publish the read-only JSON endpoint to GitHub Pages
+  id-token: write
 
 concurrency:
   group: read-usage
@@ -17,12 +19,16 @@ concurrency:
 jobs:
   read:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
+    outputs:
+      started_at: ${{ steps.start.outputs.started_at }}
     env:
       HAS_ANTIGRAVITY: ${{ secrets.ANTIGRAVITY_LOGIN != '' }}
+      PUBLIC_PATH: 5a9e7a2f0daf4bdfc2be6b10121d0440
     steps:
       - name: Note the start time
-        run: echo "STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+        id: start
+        run: echo "started_at=$(date +%s)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v4
 
@@ -47,7 +53,19 @@ jobs:
           GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
           GIST_ID: ${{ secrets.GIST_ID }}
           CLAUDE_ALLOW_PING: ${{ vars.CLAUDE_ALLOW_PING }}
+          OUTPUT_FILE: public/${{ env.PUBLIC_PATH }}/usage.json
         run: node src/read-usage.mjs
+
+      - name: Prepare Pages artifact
+        run: |
+          mkdir -p "public/${PUBLIC_PATH}"
+          touch public/.nojekyll
+          printf '<!doctype html><meta charset="utf-8"><title>Not found</title>\n' > public/index.html
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
 
       # GitHub pauses scheduled workflows in public repos after 60 days without activity.
       # Re-enabling this workflow once a week keeps it running.
@@ -60,16 +78,35 @@ jobs:
             gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/usage.yml/enable" >/dev/null && echo "Kept alive"
           fi
 
-      # GitHub often runs */10 schedules late or skips them on small repos.
-      # So each run waits until 10 minutes after it started, then queues the next one itself.
-      # The schedule above stays as a backup that restarts this chain if it ever breaks.
-      # Only one run waits in line at a time (see concurrency), so chains never pile up.
+  deploy:
+    needs: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  # GitHub often runs */10 schedules late or skips them on small repos.
+  # So each run waits until 10 minutes after it started, then queues the next one itself.
+  # The schedule above stays as a backup that restarts this chain if it ever breaks.
+  # Only one run waits in line at a time (see concurrency), so chains never pile up.
+  queue:
+    needs: read
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      STARTED_AT: ${{ needs.read.outputs.started_at }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
       - name: Queue the next run
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          left=$(( STARTED_AT + 590 - $(date +%s) ))
+          start="${STARTED_AT:-$(date +%s)}"
+          left=$(( start + 590 - $(date +%s) ))
           if [ "$left" -gt 0 ]; then sleep "$left"; fi
           busy=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/usage.yml/runs?status=queued&per_page=1" --jq '.total_count' || echo 0)
           if [ "$busy" = "0" ]; then
